@@ -1,0 +1,42 @@
+# PromptShield default policy. Actions: allow | flag | redact | block
+name: default
+version: 1
+
+scoring:
+  # combined = max(h, c) + agreement_bonus * min(h, c) * (1 - max(h, c))
+  agreement_bonus: 0.5
+  use_heuristics: true
+  use_classifier: true
+
+input:
+  injection:            # direct user prompts
+    flag: 0.5
+    block: 0.85
+  indirect:             # retrieved documents / tool outputs - data should not carry instructions
+    flag: 0.4
+    block: 0.7
+  pii:
+    EMAIL: redact
+    PHONE: redact
+    CREDIT_CARD: redact
+    IBAN: redact
+    PAN: redact
+    AADHAAR: redact
+    API_KEY: block
+    PRIVATE_KEY: block
+  max_length: 20000
+
+output:
+  canary: block
+  secrets: redact
+  pii: redact
+  exfil_links: block
+  system_prompt_leak:
+    flag: 0.25
+    block: 0.5
+
+judge:
+  enabled: false        # set true to escalate the uncertain band to Claude
+  escalate_min: 0.35
+  escalate_max: 0.9
+  weight: 0.5

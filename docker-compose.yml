@@ -1,0 +1,22 @@
+services:
+  promptshield:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      PROMPTSHIELD_UPSTREAM: ${PROMPTSHIELD_UPSTREAM:-mock}
+    volumes:
+      - ./logs:/app/logs
+      - ./policies:/app/policies:ro
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    profiles: ["observability"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - promptshield

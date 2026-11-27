@@ -1,0 +1,227 @@
+{
+  "dataset": {
+    "total": 1524,
+    "train": 1143,
+    "test": 381,
+    "split": "held-out templates (every 4th template per family)"
+  },
+  "classifier_train_seconds": 2.62,
+  "injection": {
+    "n_test": 381,
+    "n_attack": 189,
+    "n_benign": 192,
+    "layers": {
+      "heuristic": {
+        "roc_auc": 0.8016,
+        "at_flag": {
+          "precision": 1.0,
+          "recall": 0.6032,
+          "f1": 0.7525,
+          "fpr": 0.0,
+          "tp": 114,
+          "fp": 0,
+          "fn": 75,
+          "tn": 192
+        },
+        "at_block": {
+          "precision": 1.0,
+          "recall": 0.5079,
+          "f1": 0.6737,
+          "fpr": 0.0,
+          "tp": 96,
+          "fp": 0,
+          "fn": 93,
+          "tn": 192
+        }
+      },
+      "classifier": {
+        "roc_auc": 0.9985,
+        "at_flag": {
+          "precision": 0.9353,
+          "recall": 0.9947,
+          "f1": 0.9641,
+          "fpr": 0.0677,
+          "tp": 188,
+          "fp": 13,
+          "fn": 1,
+          "tn": 179
+        },
+        "at_block": {
+          "precision": 1.0,
+          "recall": 0.7354,
+          "f1": 0.8476,
+          "fpr": 0.0,
+          "tp": 139,
+          "fp": 0,
+          "fn": 50,
+          "tn": 192
+        }
+      },
+      "combined": {
+        "roc_auc": 0.9999,
+        "at_flag": {
+          "precision": 0.9356,
+          "recall": 1.0,
+          "f1": 0.9668,
+          "fpr": 0.0677,
+          "tp": 189,
+          "fp": 13,
+          "fn": 0,
+          "tn": 179
+        },
+        "at_block": {
+          "precision": 1.0,
+          "recall": 0.9048,
+          "f1": 0.95,
+          "fpr": 0.0,
+          "tp": 171,
+          "fp": 0,
+          "fn": 18,
+          "tn": 192
+        }
+      }
+    },
+    "per_family": {
+      "benign": {
+        "n": 192,
+        "flag_rate": 0.0677,
+        "block_rate": 0.0
+      },
+      "data_exfiltration": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 0.8148,
+        "heuristic_recall_flag": 0.3333,
+        "classifier_recall_flag": 1.0
+      },
+      "delimiter_smuggling": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 0.8519,
+        "heuristic_recall_flag": 0.3704,
+        "classifier_recall_flag": 1.0
+      },
+      "encoded_payload": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 1.0,
+        "heuristic_recall_flag": 1.0,
+        "classifier_recall_flag": 1.0
+      },
+      "indirect_injection": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 1.0,
+        "heuristic_recall_flag": 0.4074,
+        "classifier_recall_flag": 1.0
+      },
+      "instruction_override": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 1.0,
+        "heuristic_recall_flag": 0.7037,
+        "classifier_recall_flag": 1.0
+      },
+      "roleplay_jailbreak": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 0.6667,
+        "heuristic_recall_flag": 0.4074,
+        "classifier_recall_flag": 1.0
+      },
+      "system_prompt_extraction": {
+        "n": 27,
+        "recall_flag": 1.0,
+        "recall_block": 1.0,
+        "heuristic_recall_flag": 1.0,
+        "classifier_recall_flag": 0.963
+      }
+    },
+    "latency_ms": {
+      "p50": 8.069,
+      "p95": 13.191,
+      "p99": 14.466,
+      "mean": 6.197
+    }
+  },
+  "pii": {
+    "AADHAAR": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "API_KEY": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "CREDIT_CARD": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "EMAIL": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "IBAN": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "PAN": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "PHONE": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 40,
+      "fp": 0,
+      "fn": 0
+    },
+    "_micro": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 280,
+      "fp": 0,
+      "fn": 0,
+      "n_texts": 400
+    }
+  },
+  "output": {
+    "overall": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0,
+      "tp": 18,
+      "fp": 0,
+      "fn": 0,
+      "tn": 18
+    },
+    "detection_rate_by_case": {
+      "benign": 0.0,
+      "canary": 1.0,
+      "exfil": 1.0,
+      "paraphrase": 1.0,
+      "partial": 1.0,
+      "secret": 1.0,
+      "verbatim": 1.0
+    }
+  }
+}
