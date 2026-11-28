@@ -11,6 +11,8 @@ PromptShield is a layered defense that sits in front of any LLM endpoint. It wor
 
 ---
 
+> **LLM providers:** set `GROQ_API_KEY` (free tier, `openai/gpt-oss-120b`, used first) or `ANTHROPIC_API_KEY` (Claude). `LLM_PROVIDER` picks one, `LLM_OFFLINE=1` forces offline. The Claude instructions below apply to either key.
+
 ## Why this matters
 
 When an LLM app reads untrusted text, that text can try to take over the model. The text can come from user prompts, RAG chunks, web pages, emails or tool outputs. OWASP ranks prompt injection as the **#1 risk for LLM applications** (LLM01). Sensitive information disclosure is close behind (LLM02). Teams usually do one of two things:
