@@ -67,3 +67,10 @@ class ScanResult(BaseModel):
     @property
     def blocked(self) -> bool:
         return self.action == Action.BLOCK
+
+
+class ToolCallScanResult(ScanResult):
+    """Decision on one agent tool call (``stage="tool_call"``) before the tool runs."""
+
+    tool: str
+    arg_paths: list[str] = Field(default_factory=list)  # string arguments that were scanned, e.g. "body", "to[0]"

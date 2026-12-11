@@ -21,6 +21,11 @@ output:
   pii: redact
   exfil_links: block
   system_prompt_leak: {flag: 0.15, block: 0.35}
+tools:
+  injection: {flag: 0.35, block: 0.6}
+  secrets: block
+  pii: flag
+  url_exfil: block
 judge:
   enabled: true
   escalate_min: 0.25

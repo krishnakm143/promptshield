@@ -34,6 +34,8 @@ Issues = "https://github.com/krishnakm143/promptshield/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "httpx>=0.27"]
+# LangGraph ToolNode integration (promptshield.agents.shielded_tool_node); wrap_tool_call needs langgraph 1.x
+agents = ["langgraph>=1.0"]
 
 [project.scripts]
 promptshield = "promptshield.cli:main"

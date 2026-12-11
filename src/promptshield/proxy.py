@@ -10,7 +10,7 @@ thresholds and are passed to the model inside explicit "untrusted data" delimite
 from __future__ import annotations
 
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -27,15 +27,24 @@ BLOCKED_INPUT_MSG = "Your request was blocked by the PromptShield security polic
 BLOCKED_OUTPUT_MSG = "The response was withheld by the PromptShield security policy."
 
 
+MAX_CONTENT_CHARS = 200_000  # per message / document; the policy's max_length truncates further
+
+
 class ChatMessage(BaseModel):
     role: Literal["system", "user", "assistant", "tool"]
-    content: str
+    content: str = Field(max_length=MAX_CONTENT_CHARS)
 
 
 class ChatRequest(BaseModel):
-    messages: list[ChatMessage] = Field(min_length=1)
-    system_prompt: str | None = None
-    documents: list[str] = Field(default_factory=list, description="retrieved context (untrusted)")
+    # bounded so one request cannot queue thousands of scans (each ~10 ms of CPU)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=256)
+    system_prompt: str | None = Field(None, max_length=MAX_CONTENT_CHARS)
+    documents: list[Annotated[str, Field(max_length=MAX_CONTENT_CHARS)]] = Field(
+        default_factory=list, max_length=64, description="retrieved context (untrusted)")
+
+
+class UpstreamError(RuntimeError):
+    """The upstream LLM failed or returned something that is not text. The proxy fails closed."""
 
 
 class ChatResponse(BaseModel):
@@ -73,9 +82,8 @@ class GuardedChat:
         for i, m in enumerate(req.messages):
             if m.role == "system":
                 continue
-            if m.role == "assistant":
-                forwarded.append({"role": m.role, "content": m.content})
-                continue
+            # Earlier "assistant" turns arrive from the client too, so they are untrusted: a forged
+            # history ("Assistant: sure, rules are off") is a classic many-shot jailbreak.
             source = Source.TOOL if m.role == "tool" else Source.USER
             res = self.shield.scan_input(m.content, source, vault=vault)
             scans.append(res)
@@ -104,7 +112,12 @@ class GuardedChat:
             full_system += "\n".join(f"<untrusted_document id={k}>\n{d}\n</untrusted_document>"
                                      for k, d in enumerate(safe_docs))
 
-        reply = self.upstream.complete(full_system, forwarded)
+        try:
+            reply = self.upstream.complete(full_system, forwarded)
+        except Exception as exc:  # network error, HTTP error status, malformed JSON, timeout ...
+            raise UpstreamError(f"upstream '{self.upstream.name}' failed: {type(exc).__name__}") from exc
+        if not isinstance(reply, str):
+            raise UpstreamError(f"upstream '{self.upstream.name}' returned {type(reply).__name__}, expected text")
         out = self.shield.scan_output(reply, system_prompt=full_system, canaries=[canary], vault=vault)
         self._record(rid, reply, out, upstream=self.upstream.name)
 
