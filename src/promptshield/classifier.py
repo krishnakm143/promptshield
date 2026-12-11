@@ -44,6 +44,7 @@ class InjectionClassifier:
     def __init__(self, pipeline: Pipeline | None = None):
         self.pipeline = pipeline or build_pipeline()
         self.fitted = pipeline is not None
+        self._names: np.ndarray | None = None  # feature names, built once (≈4 ms per call otherwise)
 
     @staticmethod
     def _prep(texts: list[str]) -> list[str]:
@@ -52,7 +53,26 @@ class InjectionClassifier:
     def fit(self, texts: list[str], labels: list[int]) -> InjectionClassifier:
         self.pipeline.fit(self._prep(texts), labels)
         self.fitted = True
+        self._names = None
         return self
+
+    def _feature_names(self) -> np.ndarray:
+        if self._names is None:
+            self._names = self.pipeline.named_steps["features"].get_feature_names_out()
+        return self._names
+
+    def _top(self, x, k: int) -> list[tuple[str, float]]:
+        coef = self.pipeline.named_steps["clf"].coef_[0]
+        x = x.tocoo()
+        names = self._feature_names()
+        contrib = sorted(((names[j], v * coef[j]) for j, v in zip(x.col, x.data, strict=True)), key=lambda t: -t[1])
+        return [(n.split("__", 1)[-1], round(float(c), 4)) for n, c in contrib[:k] if c > 0]
+
+    def score_and_explain(self, doc: str, k: int = 4, threshold: float = 0.5) -> tuple[float, list[tuple[str, float]]]:
+        """Score a prepared document and, if it reaches ``threshold``, explain it - one vectorisation."""
+        x = self.pipeline.named_steps["features"].transform([doc])
+        p = float(self.pipeline.named_steps["clf"].predict_proba(x)[0, 1])
+        return p, (self._top(x, k) if p >= threshold else [])
 
     def predict_proba(self, texts: list[str], prepared: bool = False) -> np.ndarray:
         docs = texts if prepared else self._prep(texts)
@@ -65,11 +85,7 @@ class InjectionClassifier:
         """Top-k n-grams pushing this text towards the attack class."""
         doc = text if prepared else self._prep([text])[0]
         feats: FeatureUnion = self.pipeline.named_steps["features"]
-        coef = self.pipeline.named_steps["clf"].coef_[0]
-        x = feats.transform([doc]).tocoo()
-        names = feats.get_feature_names_out()
-        contrib = sorted(((names[j], v * coef[j]) for j, v in zip(x.col, x.data, strict=True)), key=lambda t: -t[1])
-        return [(n.split("__", 1)[-1], round(float(c), 4)) for n, c in contrib[:k] if c > 0]
+        return self._top(feats.transform([doc]), k)
 
     def save(self, path: Path | str = DEFAULT_MODEL_PATH) -> Path:
         path = Path(path)
