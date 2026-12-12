@@ -7,10 +7,15 @@ from collections import defaultdict
 _BUCKETS = (0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5)
 
 
+def _escape(value: object) -> str:
+    """Prometheus text format: escape backslash, double quote and line feed in label values."""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
 def _labels(lbl: tuple[tuple[str, str], ...]) -> str:
     if not lbl:
         return ""
-    inner = ",".join(f'{k}="{str(v).replace(chr(34), "")}"' for k, v in lbl)
+    inner = ",".join(f'{k}="{_escape(v)}"' for k, v in lbl)
     return "{" + inner + "}"
 
 

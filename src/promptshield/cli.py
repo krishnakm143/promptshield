@@ -43,11 +43,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--policy")
     p.add_argument("--json", action="store_true")
 
+    p = sub.add_parser("scan-tool", help="check an agent tool call before running it")
+    p.add_argument("name", help="tool name")
+    p.add_argument("args", nargs="?", default="{}", help="JSON object of arguments ('-' reads stdin)")
+    p.add_argument("--policy")
+    p.add_argument("--json", action="store_true")
+
     p = sub.add_parser("redact", help="mask PII and secrets in text")
     p.add_argument("text", nargs="?")
 
     p = sub.add_parser("eval", help="run the offline evaluation suite")
     p.add_argument("--out", default="reports/eval_results.json")
+
+    p = sub.add_parser("crosstest", help="run the adversarial cross-test (dev / holdout split)")
+    p.add_argument("--out", default="reports/crosstest_results.json")
 
     p = sub.add_parser("gen-data", help="write the synthetic train/test JSONL files")
     p.add_argument("--out-dir", default="data")
@@ -72,6 +81,25 @@ def main(argv: list[str] | None = None) -> int:
             res = guard.scan_output(text, system_prompt=args.system_prompt)
         _print_result(res, args.json)
         return 2 if res.blocked else 0
+    if args.cmd == "scan-tool":
+        from .engine import Shield
+
+        try:
+            tool_args = json.loads(_read(args.args))
+        except json.JSONDecodeError as exc:
+            print(f"error: args must be a JSON object ({exc})", file=sys.stderr)
+            return 1
+        if not isinstance(tool_args, dict):
+            print("error: args must be a JSON object", file=sys.stderr)
+            return 1
+        res = Shield(args.policy).scan_tool_call(args.name, tool_args)
+        _print_result(res, args.json)
+        return 2 if res.blocked else 0
+    if args.cmd == "crosstest":
+        from .crosstest import main as crosstest_main
+
+        crosstest_main(["--out", args.out])
+        return 0
     if args.cmd == "redact":
         from . import pii
 

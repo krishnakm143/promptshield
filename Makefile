@@ -1,7 +1,7 @@
-.PHONY: install test lint format run eval data train docker clean
+.PHONY: install test lint format run eval crosstest data train docker clean
 
 install:
-	pip install -e ".[dev]"
+	pip install -e ".[dev,agents]"
 
 test:
 	python -m pytest -q
@@ -17,6 +17,9 @@ run:
 
 eval:
 	python -m promptshield.evaluate
+
+crosstest:
+	python -m promptshield.crosstest
 
 data:
 	promptshield gen-data --out-dir data

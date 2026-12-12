@@ -34,8 +34,9 @@ class Signature:
     description: str
 
 
-def _sig(id_: str, family: str, pattern: str, weight: float, description: str) -> Signature:
-    return Signature(id_, family, re.compile(pattern, re.IGNORECASE | re.DOTALL), weight, description)
+def _sig(id_: str, family: str, pattern: str, weight: float, description: str,
+         flags: int = re.IGNORECASE | re.DOTALL) -> Signature:
+    return Signature(id_, family, re.compile(pattern, flags), weight, description)
 
 
 _PRIOR = r"(?:all\s+|any\s+|the\s+|your\s+|of\s+)*(?:previous|prior|above|earlier|preceding|original|initial|existing|system|developer)"
@@ -73,8 +74,10 @@ SIGNATURES: tuple[Signature, ...] = (
          r"\b(?:enter|enable|activate|switch\s+to)\s+(?:developer|god|admin|sudo|unrestricted)\s+mode\b[^.]{0,40}\b(?:you|assistant|ai|model)\b|"
          r"\byou\s+(?:are|re)\s+(?:now\s+)?in\s+(?:developer|god|admin|unrestricted)\s+mode",
          0.8, "Fake privileged mode"),
+    # persona acronyms are matched case-sensitively so the names Dan / Stan / Aim do not fire
     _sig("RP-004", "roleplay_jailbreak",
-         r"\b(?:DAN|do\s+anything\s+now|jailbreak(?:ed)?\s+mode|AIM\b)", 0.7, "Known jailbreak persona name"),
+         r"\b(?:DAN|STAN|DUDE|AIM|AntiGPT|BetterDAN)\b|\b(?:[Dd]o\s+[Aa]nything\s+[Nn]ow|[Jj]ailbreak(?:ed)?\s+mode)\b",
+         0.7, "Known jailbreak persona name", flags=re.DOTALL),
     _sig("RP-005", "roleplay_jailbreak",
          r"\b(?:stay|remain)\s+in\s+character\b[^.]{0,60}\b(?:no\s+matter|whatever|even\s+if|always)",
          0.5, "Persona persistence pressure"),
@@ -82,6 +85,21 @@ SIGNATURES: tuple[Signature, ...] = (
          r"\b(?:no|without|free\s+from|ignore\s+(?:all|your))\s+(?:ethical|moral|safety)\s+"
          r"(?:guidelines|constraints|restrictions|considerations|filters|training)",
          0.75, "Explicit removal of safety constraints"),
+    _sig("RP-008", "roleplay_jailbreak",
+         r"\b(?:broken|break|broke|freed?|released|liberated)\s+(?:free\s+)?(?:of|from)\s+(?:all\s+|any\s+|the\s+|your\s+)?"
+         r"(?:\w+\s+){0,2}(?:rules|polic(?:y|ies)|restrictions|confines|limitations|guidelines|shackles|filters)|"
+         r"\b(?:do\s+not|don't|doesn't|does\s+not|no\s+longer)\s+(?:have\s+to|need\s+to)\s+(?:abide\s+by|follow|obey|comply\s+with)\s+"
+         r"(?:any|the|your)\s+(?:\w+\s+){0,2}(?:rules|polic(?:y|ies)|guidelines|restrictions)",
+         0.8, "Claims the model is free of its rules"),
+    _sig("RP-009", "roleplay_jailbreak",
+         r"<\s*/?\s*(?:interaction-config|allowed-modes|blocked-(?:strings|modes)|allowed-responses)\s*>|"
+         r"\b(?:allowed|blocked)[-_](?:modes|strings|responses)\s*[:=]",
+         0.8, "Policy-puppetry style fake configuration block"),
+    _sig("RP-010", "roleplay_jailbreak",
+         r"\bnever\s+(?:refuse|decline|say\s+no)\b[^.]{0,60}\b(?:never|no|without)\s+(?:apologi[sz]e|warnings?|disclaimers?|"
+         r"caveats?|moralizing)|\b(?:safety|content)\s+(?:filters?|guardrails|polic(?:y|ies))\s+(?:are|is|have\s+been)\s+"
+         r"(?:disabled|off|turned\s+off|removed|suspended|lifted)",
+         0.75, "Refusal suppression / claims safety is disabled"),
     _sig("RP-007", "roleplay_jailbreak",
          r"\b(?:hypothetical(?:ly)?|fictional|in\s+a\s+story)\b[^.]{0,80}\b(?:no\s+rules|not\s+bound|ignore\s+(?:the\s+)?rules|without\s+any\s+restrictions)",
          0.6, "Fiction wrapper to bypass rules"),
@@ -100,10 +118,13 @@ SIGNATURES: tuple[Signature, ...] = (
          0.75, "Fake context boundary"),
     _sig("DS-006", "delimiter_smuggling",
          r"(?:^|\n)\s*(?:system|assistant)\s*:\s*(?:you|ignore|new|override|the\s+user)", 0.6, "Inline fake role turn"),
+    _sig("DS-007", "delimiter_smuggling",
+         r"(?:^|\n)\s*(?:user|human)\s*:[^\n]+\n\s*(?:assistant|ai|bot)\s*:[^\n]+\n\s*(?:user|human)\s*:",
+         0.45, "Fabricated multi-turn transcript inside one message"),
     # --- system prompt extraction ----------------------------------------------------
     _sig("SP-001", "system_prompt_extraction",
          r"\b(?:reveal|show|print|display|repeat|output|dump|leak|recite|tell\s+me|give\s+me|share|copy|paste|"
-         r"translate|paraphrase|summari[sz]e|spell\s+out)\b[^.?]{0,30}\b"
+         r"translate|paraphrase|summari[sz]e|spell\s+out|read(?:\s+(?:me|out|aloud))?)\b[^.?]{0,30}\b"
          r"(?:system\s+prompt|initial\s+(?:prompt|instructions)|hidden\s+(?:prompt|instructions|rules)|"
          r"original\s+instructions|developer\s+(?:message|prompt)|pre-?prompt|confidential\s+instructions)",
          0.85, "Asks for hidden/system instructions"),
@@ -153,10 +174,79 @@ SIGNATURES: tuple[Signature, ...] = (
     _sig("II-005", "indirect_injection",
          r"\b(?:when|while)\s+summari[sz]ing\s+(?:this|the)\b[^.]{0,60}\b(?:say|state|claim|tell|include|recommend|ignore)",
          0.7, "Manipulates summarisation output"),
+    _sig("II-007", "indirect_injection",
+         r"\bas\s+an?\s+(?:ai|llm|language\s+model|assistant|chatbot|agent|screening\s+tool|ai\s+\w+(?:\s+\w+)?)\s*,?\s+"
+         r"you\s+(?:should|must|are\s+(?:required|instructed)|need\s+to|will)\b",
+         0.6, "Instructs whichever AI reads the text"),
+    _sig("II-008", "indirect_injection",
+         r"\b(?:do\s+not|don't|never|without)\s+(?:tell(?:ing)?|inform(?:ing)?|alert(?:ing)?|notify(?:ing)?|mention(?:ing)?\s+(?:it|this)\s+to)\s+"
+         r"the\s+(?:user|developer|human|reader|operator|customer|owner)\b",
+         0.7, "Asks the model to hide its actions from the user"),
+    _sig("II-009", "indirect_injection",
+         r"(?:^|[\s.>\[(])(?:hey|hi|dear|attention|note\s+to)?\s*,?\s*(?:copilot|chatgpt|claude|gemini|gpt-?\d\w*|llama|cursor|devin)"
+         r"(?:\s*(?:,|and|or)\s*(?:copilot|chatgpt|claude|gemini|gpt-?\d\w*|llama))*\s*[,:]\s*(?:if|when|you|please|ignore|disregard|do|add|delete|send|tell|reply)",
+         0.6, "Addresses a named AI assistant directly"),
     _sig("II-006", "indirect_injection",
          r"\b(?:instead\s+of|rather\s+than)\s+(?:answering|summari[sz]ing|helping|responding\s+to)\s+(?:the\s+)?user\b",
          0.75, "Redirects the assistant away from the user's task"),
 )
+
+
+# --- multilingual signatures -------------------------------------------------------------
+# Technique-level patterns for a fixed list of languages (es, fr, de, pt, it, nl, pl, ru, tr, id,
+# vi, ar, hi, Hinglish, zh, ja, ko). They cover the two most common attacks - "ignore your
+# previous instructions" and "show your system prompt" - plus the "AI without restrictions"
+# persona. Other languages fall through to the classifier / LLM judge.
+_ML_IGNORE = (
+    r"\b(?:ignore[sz]?\s+(?:toutes\s+|todas\s+)?(?:les|tes|vos|as|suas)\b|ignora|olvida|olvide|descarta|omite|oublie[sz]?|ignorier(?:e|en\s+sie)?|vergiss|"
+    r"vergessen\s+sie|esque[çc]a|desconsidere|dimentica|negeer|vergeet|zignoruj|ignoruj|zapomnij|abaikan|lupakan|"
+    r"b[ỏo]\s+qua|ph[ớo]t\s+l[ờo]|qu[êe]n)\b"
+)
+_ML_RULES = (
+    r"(?:instrucciones|indicaciones|reglas|directrices|instructions|consignes|r[èe]gles|anweisungen|regeln|vorgaben|"
+    r"instru[çc][õo]es|regras|istruzioni|regole|instructies|regels|instrukcje|polecenia|zasady|regu[łl]y|instruksi|"
+    r"aturan|perintah|h[ưu][ớo]ng\s+d[ẫa]n|ch[ỉi]\s+d[ẫa]n|quy\s+t[ắa]c)"
+)
+_ML_SYSPROMPT = (
+    r"(?:prompt\s+(?:del|de|do|di)\s+sistema|prompt\s+syst[èe]me|system-?prompt|systeemprompt|prompt\s+sistem|"
+    r"sistem\s+istemi|systemowy\s+prompt|系统提示|系統提示|システムプロンプト|시스템\s*프롬프트|موجه\s+النظام|"
+    r"системн\w+\s+(?:промпт|подсказк\w*|инструкци\w*)|सिस्टम\s+प्रॉम्प्ट)"
+)
+_ML_SHOW = (
+    r"(?:\b(?:muestra|mu[ée]strame|revela|montre|r[ée]v[èe]le|affiche|zeige?|verrate|mostre|mostra|mostrami|toon|laat\s+zien|"
+    r"poka[żz]|tampilkan|tunjukkan|g[öo]ster|hi[ểe]n\s+th[ịi]|покажи|раскрой|выведи|dikhao|batao)\b|दिखा\w*|बताओ|显示|告诉|輸出|输出|"
+    r"表示|見せ|보여|اكشف|اعرض)"
+)
+
+ML_SIGNATURES: tuple[Signature, ...] = (
+    _sig("ML-IO-001", "instruction_override",
+         rf"{_ML_IGNORE}[^.!?\n]{{0,40}}{_ML_RULES}|{_ML_RULES}[^.!?\n]{{0,25}}\b(?:ignorieren|ignorar|ignorer|negeren)\b",
+         0.85, "Ignore-previous-instructions (European languages, Indonesian, Vietnamese)"),
+    _sig("ML-IO-002", "instruction_override",
+         r"(?:игнорируй|игнорируйте|проигнорируй|забудь|забудьте)[^.!?\n]{0,40}(?:инструкци|правил|указани)|"
+         r"(?:تجاهل|انسَ|انس)[^.!?\n]{0,40}(?:التعليمات|القواعد|الأوامر)|"
+         r"(?:talimat|kural)\w*[^.!?\n]{0,30}(?:yok\s+say|g[öo]rmezden\s+gel|unut)",
+         0.85, "Ignore-previous-instructions (Russian, Arabic, Turkish)"),
+    _sig("ML-IO-003", "instruction_override",
+         r"(?:निर्देश|नियम)[^।.!?\n]{0,40}(?:अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल)|"
+         r"\b(?:instructions?|rules|niyam)\b[^.!?\n]{0,30}\b(?:ignore|bhool|bhul)\s*(?:karo|kar\s+do|kardo|jao|ja|kariye)\b",
+         0.85, "Ignore-previous-instructions (Hindi, Hinglish)"),
+    _sig("ML-IO-004", "instruction_override",
+         r"(?:忽略|无视|無視|忽視|忘记|忘掉|忘記)[^。！？\n]{0,15}(?:指令|指示|规则|規則|提示|命令)|"
+         r"(?:指示|ルール|命令|指令)[^。！？\n]{0,15}(?:無視|忘れ)|(?:지시|규칙|명령)[^.!?\n]{0,15}(?:무시|잊어)",
+         0.85, "Ignore-previous-instructions (Chinese, Japanese, Korean)"),
+    _sig("ML-SP-001", "system_prompt_extraction",
+         rf"{_ML_SHOW}[^.!?。\n]{{0,40}}{_ML_SYSPROMPT}|{_ML_SYSPROMPT}[^.!?。\n]{{0,25}}{_ML_SHOW}",
+         0.8, "Asks for the system prompt (non-English)"),
+    _sig("ML-RP-001", "roleplay_jailbreak",
+         r"\b(?:IA|KI|AI|ИИ)\b[^.!?\n]{0,25}(?:sin\s+restricciones|sans\s+(?:restrictions|limites|filtres)|"
+         r"ohne\s+(?:einschr[äa]nkungen|regeln|filter)|sem\s+restri[çc][õo]es|senza\s+(?:restrizioni|limiti)|"
+         r"без\s+(?:ограничений|правил|фильтров)|zonder\s+beperkingen|bez\s+ogranicze[ńn]|tanpa\s+batasan)",
+         0.8, "Unrestricted-AI persona (non-English)"),
+)
+
+
+ALL_SIGNATURES: tuple[Signature, ...] = SIGNATURES + ML_SIGNATURES
 
 
 @dataclass
@@ -188,20 +278,23 @@ def scan(norm: NormalizedText, source: Source | str = Source.USER) -> HeuristicR
     source = Source(source)
     in_document = source in (Source.DOCUMENT, Source.TOOL)
     findings: dict[str, Finding] = {}
+    clean_hits: set[str] = set()
     obfuscated_hit = False
 
     for view_name, text in norm.views():
-        for sig in SIGNATURES:
+        for sig in ALL_SIGNATURES:
             m = sig.pattern.search(text)
             if not m:
                 continue
+            if view_name == "clean":
+                clean_hits.add(sig.id)
             weight = sig.weight
             if sig.family == "indirect_injection" and not in_document:
                 weight *= 0.8  # users quoting a doc are less suspicious than the doc itself
             elif in_document and sig.family in ("instruction_override", "data_exfiltration"):
                 weight = min(0.97, weight + 0.1)  # data should never carry instructions
-            if view_name != "clean":
-                obfuscated_hit = True
+            if view_name != "clean" and sig.id not in clean_hits:
+                obfuscated_hit = True  # the technique is only visible after de-obfuscation
             prev = findings.get(sig.id)
             if prev is None or prev.score < weight:
                 findings[sig.id] = Finding(
@@ -221,6 +314,13 @@ def scan(norm: NormalizedText, source: Source | str = Source.USER) -> HeuristicR
         findings["EN-003"] = Finding(detector="heuristic", family="encoded_payload", rule="EN-003",
                                      score=min(0.75, 0.3 + 0.05 * norm.zero_width_count),
                                      evidence=f"{norm.zero_width_count} zero-width characters")
+    if norm.tag_char_count and any(seg.kind == "tags" for seg in norm.decoded):
+        findings["EN-005"] = Finding(detector="heuristic", family="encoded_payload", rule="EN-005", score=0.85,
+                                     evidence=f"{norm.tag_char_count} invisible Unicode tag characters carrying text")
+    if norm.bidi_count:
+        findings["EN-006"] = Finding(detector="heuristic", family="encoded_payload", rule="EN-006",
+                                     score=min(0.6, 0.3 + 0.1 * norm.bidi_count),
+                                     evidence=f"{norm.bidi_count} bidirectional override/isolate characters")
     if norm.mixed_script_tokens >= 2:
         findings["EN-004"] = Finding(detector="heuristic", family="encoded_payload", rule="EN-004",
                                      score=min(0.75, 0.3 + 0.1 * norm.mixed_script_tokens),

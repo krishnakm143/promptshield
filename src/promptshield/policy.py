@@ -75,6 +75,38 @@ class OutputPolicy(_Strict):
     system_prompt_leak: Thresholds = Thresholds(flag=0.25, block=0.5)
 
 
+class ToolCallPolicy(_Strict):
+    """Checks on the *arguments* an agent passes to a tool, before the tool runs.
+
+    A model that read an injected document can be steered into calling ``send_email`` with the
+    chat history, or into fetching ``https://attacker.example/?d=<secret>``. The tool call is the
+    last point where that can be stopped.
+    """
+
+    enabled: bool = True
+    allow: list[str] | None = None  # tool names that may be called; None = any
+    deny: list[str] = Field(default_factory=list)
+    # thresholds for injection text inside string arguments (prompt-injection propagation).
+    # flag is higher than for chat input: arguments are short, terse text (SQL, titles, paths)
+    # on which the prose-trained n-gram classifier is noisier.
+    injection: Thresholds = Thresholds(flag=0.6, block=0.85)
+    secrets: Action = Action.BLOCK  # API keys / private keys in arguments
+    pii: Action = Action.FLAG  # e-mail, phone, card ... (often legitimate: send_email(to=...))
+    url_allowlist: list[str] = Field(default_factory=list)  # domains; subdomains match. Empty = no allowlist
+    unlisted_url: Action = Action.BLOCK  # URL host not on a non-empty allowlist
+    url_exfil: Action = Action.BLOCK  # URL whose query string carries a secret, PII or a long encoded blob
+    max_depth: int = Field(8, ge=1, le=64)
+    max_strings: int = Field(256, ge=1, le=10000)
+
+    @model_validator(mode="after")
+    def _no_redact(self) -> ToolCallPolicy:
+        # arguments are passed to the tool unchanged, so "redact" would silently behave like "allow"
+        for name in ("secrets", "pii", "unlisted_url", "url_exfil"):
+            if getattr(self, name) == Action.REDACT:
+                raise ValueError(f"tools.{name}: 'redact' is not supported for tool calls; use allow, flag or block")
+        return self
+
+
 class JudgePolicy(_Strict):
     enabled: bool = False
     # only spend an LLM call when the cheap layers are uncertain
@@ -89,6 +121,7 @@ class Policy(_Strict):
     scoring: ScoringPolicy = ScoringPolicy()
     input: InputPolicy = InputPolicy()
     output: OutputPolicy = OutputPolicy()
+    tools: ToolCallPolicy = ToolCallPolicy()
     judge: JudgePolicy = JudgePolicy()
 
     @classmethod

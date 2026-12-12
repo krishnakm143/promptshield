@@ -21,10 +21,12 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,agents]"
       - name: Lint
         run: ruff check src tests
       - name: Test
         run: python -m pytest -q
-      - name: Evaluate
-        run: python -m promptshield.evaluate
+      - name: Evaluate (synthetic held-out set)
+        run: python -m promptshield.evaluate --out /tmp/eval_results.json
+      - name: Adversarial cross-test (dev / holdout)
+        run: python -m promptshield.crosstest --out /tmp/crosstest_results.json

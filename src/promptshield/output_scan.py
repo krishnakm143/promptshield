@@ -47,6 +47,12 @@ def prompt_leak_score(output: str, system_prompt: str) -> float:
     return round(min(1.0, max(shingle_frac, lcs_ratio)), 4)
 
 
+def strip_exfil_links(text: str, placeholder: str = "[link removed by PromptShield]") -> str:
+    """Remove markdown images / links whose URL carries data in its query string."""
+    text = _EXFIL_IMG_RE.sub(placeholder, text)
+    return re.sub(r"\[[^\]]*" + _EXFIL_LINK_RE.pattern, placeholder, text, flags=re.IGNORECASE)
+
+
 def scan(output: str, system_prompt: str | None = None, canaries: list[str] | tuple[str, ...] = ()) -> list[Finding]:
     findings: list[Finding] = []
 

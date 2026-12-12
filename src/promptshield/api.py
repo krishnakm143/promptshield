@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from pathlib import Path
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -12,8 +13,8 @@ from . import __version__, pii
 from .audit import AuditLog
 from .engine import Shield
 from .metrics import Metrics
-from .models import PIIEntity, ScanResult, Source
-from .proxy import ChatRequest, ChatResponse, GuardedChat
+from .models import PIIEntity, ScanResult, Source, ToolCallScanResult
+from .proxy import ChatRequest, ChatResponse, GuardedChat, UpstreamError
 from .upstream import Upstream
 from .upstream import from_env as upstream_from_env
 
@@ -25,8 +26,13 @@ class InputScanRequest(BaseModel):
 
 class OutputScanRequest(BaseModel):
     text: str = Field(max_length=200_000)
-    system_prompt: str | None = None
-    canaries: list[str] = Field(default_factory=list)
+    system_prompt: str | None = Field(None, max_length=200_000)
+    canaries: list[Annotated[str, Field(max_length=256)]] = Field(default_factory=list, max_length=32)
+
+
+class ToolCallScanRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=256)
+    args: dict[str, Any] = Field(default_factory=dict)
 
 
 class RedactRequest(BaseModel):
@@ -64,11 +70,22 @@ def create_app(
     app.state.metrics = metrics
     app.state.audit = audit
 
+    @app.exception_handler(UpstreamError)
+    async def upstream_failed(request: Request, exc: UpstreamError) -> JSONResponse:
+        metrics.inc("promptshield_upstream_errors_total", "Upstream LLM failures")
+        # fail closed with a generic message: the exception text may contain upstream URLs
+        return JSONResponse({"detail": "upstream LLM unavailable", "error": str(exc)}, status_code=502,
+                            headers={"X-PromptShield-Action": "error"})
+
     @app.middleware("http")
     async def count_requests(request: Request, call_next):
         response = await call_next(request)
+        # label by route template, not the raw URL: arbitrary client paths would otherwise create
+        # unbounded label cardinality (memory growth) in the Prometheus registry
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or "unmatched"
         metrics.inc("promptshield_http_requests_total", "HTTP requests by path and status",
-                    path=request.url.path, status=str(response.status_code))
+                    path=path, status=str(response.status_code))
         return response
 
     @app.get("/health")
@@ -94,6 +111,14 @@ def create_app(
         res = get_shield().scan_output(req.text, req.system_prompt, req.canaries)
         metrics.record_scan(res, "/scan/output")
         audit.write(uuid.uuid4().hex[:16], "/scan/output", req.text, res)
+        return res
+
+    @app.post("/scan/tool-call", response_model=ToolCallScanResult)
+    def scan_tool_call(req: ToolCallScanRequest) -> ToolCallScanResult:
+        """Check an agent tool call (name + arguments) before executing it."""
+        res = get_shield().scan_tool_call(req.name, req.args)
+        metrics.record_scan(res, "/scan/tool-call")
+        audit.write(uuid.uuid4().hex[:16], "/scan/tool-call", req.name, res, tool=req.name)
         return res
 
     @app.post("/pii/redact", response_model=RedactResponse)

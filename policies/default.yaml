@@ -35,6 +35,19 @@ output:
     flag: 0.25
     block: 0.5
 
+tools:                  # agent tool-call argument scanning (Shield.scan_tool_call / ToolCallGuard)
+  enabled: true
+  allow: null           # list of tool names that may be called; null = any
+  deny: []
+  injection: {flag: 0.6, block: 0.85}
+  secrets: block        # API keys / private keys passed as arguments
+  pii: flag             # e-mail, phone, card ... often legitimate (send_email to=...)
+  url_allowlist: []     # e.g. [api.github.com, docs.python.org]; empty = no allowlist
+  unlisted_url: block
+  url_exfil: block      # secrets / PII / long encoded blobs in a URL query string
+  max_depth: 8
+  max_strings: 256
+
 judge:
   enabled: false        # set true to escalate the uncertain band to Claude
   escalate_min: 0.35
